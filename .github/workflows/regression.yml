@@ -1,0 +1,48 @@
+name: regression
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install --upgrade pip python-docx
+
+      - name: Run example generators (regression)
+        run: |
+          mkdir -p _ci_out
+          python scripts/gen_audit_doc.py --spec examples/UP202600152CN_audit.json --out _ci_out
+          python scripts/gen_audit_doc.py --spec examples/UP202600151CN_audit.json --out _ci_out
+          python scripts/gen_claims_rewrite.py --spec examples/UP202600152CN_rewrite.json --out _ci_out
+
+      - name: Verify outputs non-empty
+        run: |
+          set -e
+          for f in _ci_out/*.docx; do
+            size=$(stat -c%s "$f")
+            echo "produced: $f ($size bytes)"
+            if [ "$size" -lt 1000 ]; then
+              echo "ERROR: $f is suspiciously small"; exit 1
+            fi
+          done
+          ls -l _ci_out
+
+      - name: Lint JS scripts (syntax check)
+        run: |
+          set -e
+          for f in scripts/*.js; do
+            node --check "$f" && echo "OK: $f"
+          done
